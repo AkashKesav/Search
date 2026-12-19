@@ -90,7 +90,7 @@ data "aws_iam_policy_document" "gha_plan_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:pull_request"]
+      values   = ["repo:${var.github_subject_repo}:pull_request"]
     }
   }
 }
@@ -114,7 +114,7 @@ data "aws_iam_policy_document" "gha_apply_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:environment:prod"]
+      values   = ["repo:${var.github_subject_repo}:environment:prod"]
     }
   }
 }

@@ -4,10 +4,10 @@ variable "aws_region" {
   default     = "ap-southeast-2"
 }
 
-variable "github_repo" {
-  description = "GitHub repository allowed to assume the deploy roles, as owner/name"
+variable "github_subject_repo" {
+  description = "Repository part of the GitHub OIDC subject claim (owner@owner_id/repo@repo_id)"
   type        = string
-  default     = "AkashKesav/Search"
+  default     = "AkashKesav@82647695/Search@1502846091"
 }
 
 variable "state_bucket_name" {
