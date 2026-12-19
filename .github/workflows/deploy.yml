@@ -1,0 +1,126 @@
+name: deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Existing image tag to roll back to (skips image build and site publish)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+      IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+
+      - name: Terraform init
+        run: terraform -chdir=infra/app init -input=false
+
+      - name: Ensure ECR repository exists
+        run: |
+          terraform -chdir=infra/app apply -auto-approve -input=false \
+            -target=aws_ecr_repository.backend \
+            -target=aws_ecr_lifecycle_policy.backend \
+            -var="image_tag=${IMAGE_TAG}"
+
+      - uses: docker/setup-qemu-action@v3
+        if: ${{ inputs.image_tag == '' }}
+
+      - name: Build and push arm64 image
+        if: ${{ inputs.image_tag == '' }}
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "${AWS_REGION}" |
+            docker login --username AWS --password-stdin "${REGISTRY}"
+          docker buildx create --use --name arm-builder || docker buildx use arm-builder
+          docker buildx build --platform linux/arm64 \
+            -t "${REGISTRY}/job-search-backend:${IMAGE_TAG}" \
+            --push backend
+
+      - name: Terraform apply
+        run: |
+          terraform -chdir=infra/app apply -auto-approve -input=false \
+            -var="image_tag=${IMAGE_TAG}" \
+            -var="supabase_url=${{ vars.SUPABASE_URL }}" \
+            -var="ses_from_email=${{ vars.SES_FROM_EMAIL }}" \
+            -var="alarm_email=${{ vars.ALARM_EMAIL }}" \
+            -var="origin_header_value=${{ secrets.ORIGIN_HEADER }}"
+
+      - name: Sync SSM secrets
+        env:
+          ORIGIN_HEADER: ${{ secrets.ORIGIN_HEADER }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          UNSUBSCRIBE_SIGNING_KEY: ${{ secrets.UNSUBSCRIBE_SIGNING_KEY }}
+        run: |
+          put_secret() {
+            if [ -n "${2:-}" ]; then
+              aws ssm put-parameter --name "/job-search/$1" --type SecureString \
+                --value "$2" --overwrite >/dev/null
+            fi
+          }
+          put_secret ORIGIN_HEADER "${ORIGIN_HEADER}"
+          put_secret SUPABASE_SERVICE_KEY "${SUPABASE_SERVICE_KEY}"
+          put_secret UNSUBSCRIBE_SIGNING_KEY "${UNSUBSCRIBE_SIGNING_KEY}"
+
+      - uses: pnpm/action-setup@v4
+        if: ${{ inputs.image_tag == '' }}
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        if: ${{ inputs.image_tag == '' }}
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Build static site
+        if: ${{ inputs.image_tag == '' }}
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Publish site to S3 and invalidate CloudFront
+        if: ${{ inputs.image_tag == '' }}
+        run: |
+          BUCKET=$(terraform -chdir=infra/app output -raw site_bucket_name)
+          DISTRIBUTION_ID=$(terraform -chdir=infra/app output -raw cloudfront_distribution_id)
+          aws s3 sync frontend/out/ "s3://${BUCKET}/" --delete
+          aws cloudfront create-invalidation \
+            --distribution-id "${DISTRIBUTION_ID}" --paths "/*"
+
+      - name: Smoke test
+        run: |
+          DOMAIN=$(terraform -chdir=infra/app output -raw cloudfront_domain_name)
+          curl -fsS "https://${DOMAIN}/" >/dev/null
+          curl -fsS "https://${DOMAIN}/api/health"
