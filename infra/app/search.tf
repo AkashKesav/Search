@@ -43,7 +43,7 @@ data "aws_iam_policy_document" "kb" {
     sid       = "EmbeddingModel"
     effect    = "Allow"
     actions   = ["bedrock:InvokeModel"]
-    resources = ["arn:aws:bedrock:${var.aws_region}::foundation-model/cohere.embed-multilingual-v3"]
+    resources = [var.embedding_model_arn]
   }
 
   statement {
@@ -80,7 +80,7 @@ resource "aws_bedrockagent_knowledge_base" "jobs" {
     type = "VECTOR"
 
     vector_knowledge_base_configuration {
-      embedding_model_arn = "arn:aws:bedrock:${var.aws_region}::foundation-model/cohere.embed-multilingual-v3"
+      embedding_model_arn = var.embedding_model_arn
     }
   }
 
