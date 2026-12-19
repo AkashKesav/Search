@@ -147,6 +147,10 @@ def search_candidates(
             metadata = chunk.get("metadata") or {}
             job_id = metadata.get("jobId") or metadata.get("job_id")
             if not job_id:
+                location = chunk.get("location") or {}
+                custom = location.get("customDocumentLocation") or {}
+                job_id = custom.get("id")
+            if not job_id:
                 continue
             score = float(chunk.get("score") or 0.0)
             if job_id not in best or score > best[job_id]:
