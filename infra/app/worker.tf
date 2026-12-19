@@ -49,6 +49,8 @@ data "aws_iam_policy_document" "worker" {
     actions = [
       "bedrock:IngestKnowledgeBaseDocuments",
       "bedrock:DeleteKnowledgeBaseDocuments",
+      "bedrock:StartIngestionJob",
+      "bedrock:GetIngestionJob",
       "bedrock:GetKnowledgeBase",
       "bedrock:GetDataSource",
       "bedrock:Retrieve",
