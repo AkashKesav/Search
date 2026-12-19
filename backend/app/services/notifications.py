@@ -8,7 +8,7 @@ from datetime import datetime
 from ..clients import get_email_sender
 from ..config import Settings
 from ..errors import ApiError
-from ..logging_utils import get_logger, log_event
+from ..logging_utils import emit_metric, get_logger, log_event
 from ..timeutil import SGT, now_ts
 
 logger = get_logger("job_search.worker")
@@ -184,6 +184,7 @@ def drain_outbox(
             if new_attempts >= MAX_ATTEMPTS:
                 store.finish_outbox(key, "FAILED", new_attempts, str(exc), None)
                 log_event(logger, "outbox_failed", idempotencyKey=key, attempts=new_attempts)
+                emit_metric("EmailFailed")
                 failed += 1
             else:
                 delay = BACKOFF_SECONDS[min(new_attempts - 1, len(BACKOFF_SECONDS) - 1)]
@@ -217,6 +218,7 @@ def cleanup_stuck_runs(store, now: int | None = None) -> int:
         failed["error"] = "stuck"
         failed["updatedAt"] = now
         store.put_agent_run(run["userId"], run["runId"], failed)
+        emit_metric("AssistantRunFailed")
         count += 1
     return count
 

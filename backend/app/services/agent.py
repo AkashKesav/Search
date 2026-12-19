@@ -9,7 +9,7 @@ from ..config import Settings
 from ..cursor import paginate
 from ..errors import ApiError
 from ..ids import new_ulid
-from ..logging_utils import get_logger, log_event
+from ..logging_utils import emit_metric, get_logger, log_event
 from ..models import (
     AgentRunCreate,
     ApplicationCreate,
@@ -612,6 +612,7 @@ def execute_run(
     store.put_agent_run(user_id, run_id, final)
     if status == "FAILED":
         log_event(logger, "agent_run_failed", runId=run_id, error=error)
+        emit_metric("AssistantRunFailed")
     else:
         log_event(
             logger,
@@ -620,6 +621,7 @@ def execute_run(
             inputTokens=usage.get("inputTokens", 0),
             outputTokens=usage.get("outputTokens", 0),
         )
+        emit_metric("AssistantRunCompleted")
     return final
 
 
