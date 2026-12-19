@@ -81,13 +81,6 @@ resource "aws_bedrockagent_knowledge_base" "jobs" {
 
     vector_knowledge_base_configuration {
       embedding_model_arn = "arn:aws:bedrock:${var.aws_region}::foundation-model/cohere.embed-multilingual-v3"
-
-      embedding_model_configuration {
-        bedrock_embedding_model_configuration {
-          dimensions          = 1024
-          embedding_data_type = "FLOAT32"
-        }
-      }
     }
   }
 
