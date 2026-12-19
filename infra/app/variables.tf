@@ -31,7 +31,7 @@ variable "supabase_jwt_aud" {
 variable "bedrock_model_id" {
   description = "Bedrock model or inference profile id used by the assistant"
   type        = string
-  default     = "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+  default     = "apac.amazon.nova-lite-v1:0"
 }
 
 variable "embedding_model_arn" {

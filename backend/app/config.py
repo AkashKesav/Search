@@ -131,7 +131,7 @@ def get_settings() -> Settings:
         agent_enabled=_switch("AGENT_ENABLED", prefix),
         email_enabled=_switch("EMAIL_ENABLED", prefix),
         bedrock_model_id=os.getenv(
-            "BEDROCK_MODEL_ID", "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+            "BEDROCK_MODEL_ID", "apac.amazon.nova-lite-v1:0"
         ),
         guardrail_id=os.getenv("BEDROCK_GUARDRAIL_ID", ""),
         guardrail_version=os.getenv("BEDROCK_GUARDRAIL_VERSION", ""),
