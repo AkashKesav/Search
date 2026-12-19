@@ -60,6 +60,7 @@ jobs:
             docker login --username AWS --password-stdin "${REGISTRY}"
           docker buildx create --use --name arm-builder || docker buildx use arm-builder
           docker buildx build --platform linux/arm64 \
+            --provenance=false --sbom=false \
             -t "${REGISTRY}/job-search-backend:${IMAGE_TAG}" \
             --push backend
 
